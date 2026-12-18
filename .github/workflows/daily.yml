@@ -39,6 +39,7 @@ jobs:
           TEXT_MODEL: ${{ vars.TEXT_MODEL }}
           IMAGE_MODEL: ${{ vars.IMAGE_MODEL }}
           TTS_VOICE: ${{ vars.TTS_VOICE }}
+          GENERATED_BACKGROUNDS: ${{ vars.GENERATED_BACKGROUNDS }}
         run: python pipeline/run.py
 
       - name: Save video as downloadable artifact
