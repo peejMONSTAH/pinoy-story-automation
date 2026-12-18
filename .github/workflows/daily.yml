@@ -23,6 +23,7 @@ permissions:
 jobs:
   make-and-post:
     runs-on: ubuntu-latest
+    environment: GEMINI_API_KEY
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
