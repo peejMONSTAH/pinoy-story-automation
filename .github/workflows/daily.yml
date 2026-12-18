@@ -1,0 +1,72 @@
+name: Daily Pinoy Story Short
+
+on:
+  schedule:
+    - cron: "0 10 * * *"   # 10:00 UTC = 6:00 PM Manila (GitHub may start a few minutes late)
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the rendered video to configured platforms
+        type: boolean
+        default: false
+
+concurrency:
+  group: pinoy-story-shorts-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SHORTS_OUTPUT_DIR: out/${{ github.run_id }}-${{ github.run_attempt }}
+
+permissions:
+  contents: write           # to commit history.json (avoids repeating stories)
+
+jobs:
+  make-and-post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+      - run: pip install -r requirements.txt
+
+      - name: Generate video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          TEXT_MODEL: ${{ vars.TEXT_MODEL }}
+          IMAGE_MODEL: ${{ vars.IMAGE_MODEL }}
+          TTS_VOICE: ${{ vars.TTS_VOICE }}
+        run: python pipeline/run.py
+
+      - name: Save video as downloadable artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ github.run_number }}
+          path: |
+            ${{ env.SHORTS_OUTPUT_DIR }}/final.mp4
+            ${{ env.SHORTS_OUTPUT_DIR }}/meta.json
+            ${{ env.SHORTS_OUTPUT_DIR }}/story.json
+          retention-days: 14
+
+      - name: Remember used story titles
+        if: github.event_name == 'schedule' || inputs.upload
+        run: |
+          git config user.name "story-bot"
+          git config user.email "story-bot@users.noreply.github.com"
+          git add history.json
+          git commit -m "history: $(date -u +%F)"
+          git push
+
+      - name: Upload (private / unpublished drafts)
+        if: github.event_name == 'schedule' || inputs.upload
+        env:
+          PUBLISH_MODE: draft     # change to "public" when you trust the output
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: python pipeline/upload.py
