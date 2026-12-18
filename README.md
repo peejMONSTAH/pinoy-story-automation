@@ -31,6 +31,8 @@ For generated scenery, set the Actions variable `GENERATED_BACKGROUNDS` to `true
 
 - Story prompt and art style: `STORY_PROMPT` / `STYLE` in `pipeline/run.py`
 - Character drawing, motion, set design and caption styling live in `pipeline/animation.py`. Mouth movement follows audio volume. It uses a small set of poses and expressions, so complex physical interactions need additional animation work.
+- The bundled `worker` rig uses generated layered artwork for one young adult male with swept brown hair and a teal work shirt. Other characters use the configurable `cartoon` rig. Street scenes use the detailed neighborhood artwork in `assets/animation`. Scene fields `camera` and `caption_style` control a gentle push and outlined captions.
+- Try the artwork sample with `python pipeline/run.py --story assets/animation/sample-story.json`. It renders a short scene with live Tagalog speech. Artwork generation prompts are recorded in `assets/animation/prompts.md`.
 - Render an existing story with `python pipeline/run.py --story path/to/story.json`. Stories from the previous version receive a default cartoon narrator. Python dependencies and FFmpeg/FFprobe must be installed. Existing audio is regenerated with timed captions.
 - Set `TTS_VOICE`, `TEXT_MODEL`, or `IMAGE_MODEL` under **Settings → Secrets and variables → Actions → Variables**. For local runs, set them as environment variables.
 - Time: edit the cron in `daily.yml` (it is in UTC; Manila = UTC+8).

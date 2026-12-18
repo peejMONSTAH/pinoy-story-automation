@@ -1,0 +1,11 @@
+{
+  "title": "Ang Unang Susi",
+  "description": "Original animation and narration preview.",
+  "hashtags": ["KuwentongPinoy"],
+  "characters": "Nico, a young Filipino store worker with swept brown hair and a teal work shirt.",
+  "cast": [{"id": "nico", "name": "Nico", "age": "adult", "rig": "worker", "skin": "#dfa572", "shirt": "#167575", "hair": "#302827"}],
+  "scenes": [
+    {"narration": "Sa maliit na tindahang ito nagsimula ang pangarap ko.", "visual": "A neighborhood sari-sari store", "mood": "calm", "setting": "street", "shot": "wide", "camera": "push", "caption_style": "outline", "speaker": "nico", "actors": [{"character": "nico", "emotion": "worried", "gesture": "talk"}]},
+    {"narration": "Araw-araw, kaunting ipon, kaunting tapang. Hanggang sa naging akin ang susi.", "visual": "The same sari-sari store", "mood": "hopeful", "setting": "street", "shot": "close", "camera": "push", "caption_style": "outline", "speaker": "nico", "actors": [{"character": "nico", "emotion": "happy", "gesture": "wave"}]}
+  ]
+}

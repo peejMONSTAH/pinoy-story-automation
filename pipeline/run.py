@@ -48,6 +48,10 @@ setting (home/street/hospital/school/garden), shot (wide/close), and actor emoti
 (neutral/happy/sad/angry/worried/surprised) and gesture
 (talk/point/plead/wave/hands_up/walk). Match expressions and actions to the narration.
 Keep the same cast ids and appearances throughout. Favor wide shots for two-person exchanges.
+Each cast member chooses rig "worker" or "cartoon". Use the worker rig for at most one young adult
+male with swept brown hair and a teal collared work shirt. Use cartoon for other characters.
+For scenes on a street, use the detailed bundled neighborhood set. Use camera "push" for a
+gentle camera move, or "static". Use caption_style "outline" for short bold outlined captions.
 Tell an original story with a specific conflict, visible action and believable consequence."""
 
 SCHEMA = {
@@ -60,17 +64,20 @@ SCHEMA = {
         "cast": {"type": "array", "minItems": 2, "maxItems": 4, "items": {
             "type": "object", "properties": {
                 "id": {"type": "string"}, "name": {"type": "string"},
+                "rig": {"type": "string", "enum": ["worker", "cartoon"]},
                 "skin": {"type": "string"}, "shirt": {"type": "string"}, "hair": {"type": "string"},
                 "age": {"type": "string", "enum": ["child", "adult", "elder"]},
                 "hair_style": {"type": "string", "enum": ["short", "long"]},
                 "glasses": {"type": "boolean"}},
-            "required": ["id", "name", "skin", "shirt", "hair", "age", "hair_style", "glasses"]}},
+            "required": ["id", "name", "rig", "skin", "shirt", "hair", "age", "hair_style", "glasses"]}},
         "scenes": {"type": "array", "items": {"type": "object", "properties": {
             "narration": {"type": "string"},
             "visual": {"type": "string"},
             "speaker": {"type": "string"},
             "setting": {"type": "string", "enum": ["home", "street", "hospital", "school", "garden"]},
             "shot": {"type": "string", "enum": ["wide", "close"]},
+            "camera": {"type": "string", "enum": ["push", "static"]},
+            "caption_style": {"type": "string", "enum": ["outline", "box"]},
             "actors": {"type": "array", "minItems": 1, "maxItems": 2, "items": {
                 "type": "object", "properties": {
                     "character": {"type": "string"},
@@ -78,7 +85,7 @@ SCHEMA = {
                     "gesture": {"type": "string", "enum": ["talk", "point", "plead", "wave", "hands_up", "walk"]}},
                 "required": ["character", "emotion", "gesture"]}},
             "mood": {"type": "string", "enum": ["calm", "sad", "tense", "rain", "hopeful"]}},
-            "required": ["narration", "visual", "mood", "speaker", "setting", "shot", "actors"]}, "minItems": 7, "maxItems": 9},
+            "required": ["narration", "visual", "mood", "speaker", "setting", "shot", "camera", "caption_style", "actors"]}, "minItems": 7, "maxItems": 9},
     },
     "required": ["title", "description", "hashtags", "characters", "cast", "scenes"],
 }
@@ -123,6 +130,8 @@ def prepare_story(story):
     if not cast or len({person['id'] for person in cast}) != len(cast):
         raise ValueError('Cast ids must be unique and the cast must contain at least one character')
     ids = {person['id'] for person in cast}
+    if sum(person.get('rig') == 'worker' for person in cast) > 1:
+        raise ValueError('The worker artwork represents one character per story')
     for person in cast:
         for color in ('skin', 'shirt', 'hair'):
             ImageColor.getrgb(person.get(color, '#c88e64'))

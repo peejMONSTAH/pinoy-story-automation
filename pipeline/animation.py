@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 WIDTH, HEIGHT = 540, 960
 INK = '#26354a'
+ART = Path(__file__).resolve().parent.parent / 'assets' / 'animation'
 
 
 @lru_cache(maxsize=12)
@@ -22,6 +23,9 @@ def font(size):
 
 def background(setting, mood):
     """Built-in sets keep rendering available when image providers are busy."""
+    if setting == 'street' and (ART / 'neighborhood.png').exists():
+        with Image.open(ART / 'neighborhood.png') as image:
+            return ImageOps.fit(image.convert('RGB'), (WIDTH, HEIGHT))
     image = Image.new('RGB', (WIDTH, HEIGHT), '#f1ddbc')
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 645, WIDTH, HEIGHT), fill='#bc8967')
@@ -69,6 +73,8 @@ def background(setting, mood):
 
 def actor(character, emotion, gesture, phase, mouth, listening=False):
     """Draw one reusable actor in a transparent local coordinate system."""
+    if character.get('rig') == 'worker':
+        return worker_actor(emotion, gesture, phase, mouth, listening)
     layer = Image.new('RGBA', (300, 560))
     d = ImageDraw.Draw(layer)
     skin = character.get('skin', '#c88e64')
@@ -145,6 +151,84 @@ def actor(character, emotion, gesture, phase, mouth, listening=False):
     return layer
 
 
+@lru_cache(maxsize=1)
+def worker_parts():
+    with Image.open(ART / 'worker-rig.png') as sheet:
+        sheet = sheet.convert('RGBA')
+        w, h = sheet.size
+        parts = []
+        for box in ((0, 0, w//2, h//2), (w//2, 0, w, h//2),
+                    (0, h//2, w//2, h), (w//2, h//2, w, h)):
+            part = sheet.crop(box)
+            bounds = part.getchannel('A').point(lambda value: 255 if value > 64 else 0).getbbox()
+            if bounds is None:
+                raise ValueError('Character artwork has an empty layer')
+            parts.append(part.crop(bounds))
+    return tuple(parts)
+
+
+def worker_actor(emotion, gesture, phase, mouth, listening):
+    """Animate the generated cutout rig around its shoulder and neck pivots."""
+    head, body, left, right = worker_parts()
+    layer = Image.new('RGBA', (300, 560))
+    d = ImageDraw.Draw(layer)
+    d.ellipse((60, 522, 242, 540), fill=(30, 27, 25, 40))
+    stride = math.sin(phase*7)*18 if gesture == 'walk' else 0
+    for x, offset in ((119, stride), (179, -stride)):
+        d.line((x, 399, x+offset, 511), fill='#302827', width=9)
+        d.line((x+offset, 511, x+offset+17, 520), fill='#302827', width=10)
+    # Sleeve artwork and forearms rotate together around the shoulder.
+    beat = math.sin(phase*4)*7
+    angles = (-beat, beat)
+    if gesture in ('point', 'wave'):
+        angles = (-beat, 166+beat if gesture == 'wave' else 140+beat)
+    elif gesture in ('hands_up', 'plead'):
+        angles = (-166-beat, 166+beat)
+    for part, pivot, angle in zip((left, right), ((92, 267), (207, 267)), angles):
+        arm_length = 194
+        if abs(angle) > 90:
+            arm_length = 110 if gesture == 'point' else 150
+        arm = ImageOps.contain(part, (55, arm_length), Image.Resampling.LANCZOS)
+        arm_layer = Image.new('RGBA', layer.size)
+        arm_layer.alpha_composite(arm, (int(pivot[0]-arm.width/2), pivot[1]-12))
+        layer.alpha_composite(arm_layer.rotate(angle, Image.Resampling.BICUBIC, center=pivot))
+    torso = ImageOps.fit(body, (153, 185), method=Image.Resampling.LANCZOS)
+    layer.alpha_composite(torso, (74, 238))
+    d = ImageDraw.Draw(layer)
+    d.rounded_rectangle((134, 213, 167, 253), radius=9, fill='#d6a071', outline='#302827', width=4)
+    face = ImageOps.fit(head, (238, 238), method=Image.Resampling.LANCZOS)
+    layer.alpha_composite(face, (31, 13))
+    features = Image.new('RGBA', layer.size)
+    f = ImageDraw.Draw(features)
+    eye_y = 167
+    blink = math.sin(phase*1.7) > .985
+    for x in (109, 184):
+        if blink:
+            f.line((x-12, eye_y+5, x+12, eye_y+5), fill='#302827', width=4)
+        else:
+            # Half-lidded eyes follow the graphic character proportions.
+            f.ellipse((x-8, eye_y, x+8, eye_y+24), fill='#302827')
+            f.line((x-13, eye_y, x+13, eye_y), fill='#302827', width=5)
+            if not listening:
+                f.ellipse((x-3, eye_y+4, x, eye_y+8), fill='#fff1d7')
+    tilt = {'worried': -5, 'sad': -7, 'angry': 7}.get(emotion, 0)
+    f.line((93, 152-tilt, 122, 152+tilt), fill='#302827', width=4)
+    f.line((171, 152+tilt, 199, 152-tilt), fill='#302827', width=4)
+    if mouth > .08:
+        opening = int(5+mouth*23)
+        f.ellipse((131, 207-opening//2, 163, 211+opening//2), fill='#57312d', outline='#302827', width=2)
+        f.rounded_rectangle((136, 207-opening//2, 158, 211-opening//2), radius=1, fill='#fff1dc')
+        if mouth > .45:
+            f.ellipse((142, 213, 157, 218+opening//4), fill='#ce7c70')
+    elif emotion in ('sad', 'worried'):
+        f.arc((132, 205, 165, 225), 190, 350, fill='#302827', width=3)
+    else:
+        f.arc((132, 195, 165, 215), 0, 180, fill='#302827', width=3)
+    layer.alpha_composite(features)
+    nod = math.sin(phase*2.1)*1.5
+    return layer.rotate(nod, Image.Resampling.BICUBIC, center=(150, 420))
+
+
 def speech_envelope(audio, fps):
     result = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(audio), '-f', 's16le',
                              '-ac', '1', '-ar', '16000', '-'], check=True, capture_output=True)
@@ -181,9 +265,9 @@ def caption_events(narration, seconds, boundaries):
     return [(i*seconds/len(chunks), (i+1)*seconds/len(chunks), text) for i, text in enumerate(chunks)]
 
 
-def draw_caption(image, text):
+def draw_caption(image, text, outlined=False):
     d = ImageDraw.Draw(image)
-    face = font(24)
+    face = font(29 if outlined else 24)
     lines, line = [], ''
     for word in text.split():
         candidate = f'{line} {word}'.strip()
@@ -196,8 +280,10 @@ def draw_caption(image, text):
     y = 790 - (len(lines)-1)*16
     for line in lines:
         width = d.textlength(line, font=face)
-        d.rounded_rectangle((260-width/2-14, y-6, 280+width/2+14, y+36), radius=10, fill='#26354a')
-        d.text((270, y), line, anchor='mt', fill='#fff4d6', font=face)
+        if not outlined:
+            d.rounded_rectangle((260-width/2-14, y-6, 280+width/2+14, y+36), radius=10, fill='#26354a')
+        d.text((270, y), line, anchor='mt', fill='#fff4d6', font=face,
+               stroke_width=3 if outlined else 0, stroke_fill='#211e21')
         y += 37
 
 
@@ -227,6 +313,10 @@ def render_clip(scene, cast, audio, output, seconds, fps=24, scenery=None, bound
             for frame in range(frames):
                 t = frame / fps
                 image = bg.copy().convert('RGBA')
+                if scene.get('camera') == 'push':
+                    zoom = 1 + .045 * min(t/seconds, 1)
+                    enlarged = image.resize((round(WIDTH*zoom), round(HEIGHT*zoom)), Image.Resampling.BICUBIC)
+                    image = ImageOps.fit(enlarged, (WIDTH, HEIGHT))
                 # Alternate a group shot and a reaction close-up during longer lines.
                 close = scene.get('shot') == 'close' or (seconds > 7 and int(t/4) % 2 == 1)
                 for index, action in enumerate(actors):
@@ -263,7 +353,7 @@ def render_clip(scene, cast, audio, output, seconds, fps=24, scenery=None, bound
                     image = Image.blend(Image.new('RGBA', image.size, '#26354a'), image, (frame+1)/4)
                 for start, end, text in events:
                     if start <= t < end:
-                        draw_caption(image, text)
+                        draw_caption(image, text, outlined=scene.get('caption_style') == 'outline')
                         break
                 process.stdin.write(image.convert('RGB').tobytes())
             process.stdin.close()
